@@ -24,7 +24,7 @@ ENSICAEN File Library is a small web application for publishing course materials
 | Database | PostgreSQL | Stores file names, types, and display order |
 | File storage | Docker volume | Stores uploaded files |
 
-Docker Compose starts all three services and publishes the app on port `8080`.
+Docker Compose starts all three services and publishes the app on port `8080`. The API and web images are rebuilt from the local source whenever `docker compose up` runs; unchanged build layers remain cached.
 
 ## Quick start
 
@@ -69,7 +69,7 @@ openssl rand -hex 32
 From the project root:
 
 ```sh
-docker compose up --build -d
+docker compose up -d
 ```
 
 Open [http://localhost:8080](http://localhost:8080).

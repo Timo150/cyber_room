@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import ensicaenLogo from "./assets/logo-ensicaen.svg";
 
 async function api(path, options = {}) {
@@ -170,24 +170,30 @@ export default function App() {
     setDraggedId(document.id);
   }
 
+  function isAfterDrop(event, element) {
+    const rect = element.getBoundingClientRect();
+    const columns = getComputedStyle(element.parentElement).gridTemplateColumns.split(" ").length;
+    return columns > 1
+      ? event.clientX > rect.left + rect.width / 2
+      : event.clientY > rect.top + rect.height / 2;
+  }
+
   function handleDragOver(event, document) {
     if (draggedId === null || draggedId === document.id || busy) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
-    const rect = event.currentTarget.getBoundingClientRect();
     setDropPosition({
       id: document.id,
-      after: event.clientX > rect.left + rect.width / 2,
+      after: isAfterDrop(event, event.currentTarget),
     });
   }
 
-  function handleDrop(event, targetDocument) {
+  function handleDrop(event, targetDocument, afterOverride) {
     event.preventDefault();
     const sourceId = Number(event.dataTransfer.getData("text/plain"));
     const sourceIndex = documents.findIndex((document) => document.id === sourceId);
     const targetIndex = documents.findIndex((document) => document.id === targetDocument.id);
-    const rect = event.currentTarget.getBoundingClientRect();
-    const after = event.clientX > rect.left + rect.width / 2;
+    const after = afterOverride ?? isAfterDrop(event, event.currentTarget);
     setDraggedId(null);
     setDropPosition(null);
 
@@ -199,6 +205,28 @@ export default function App() {
     reordered.splice(adjustedTargetIndex + (after ? 1 : 0), 0, movingDocument);
     if (reordered.every((document, index) => document.id === documents[index].id)) return;
     return saveDocumentOrder(reordered);
+  }
+
+  function renderDropPreview(targetDocument, after) {
+    const draggedDocument = documents.find((document) => document.id === draggedId);
+    if (!draggedDocument) return null;
+    return (
+      <div
+        className="pdf-entry drop-preview"
+        key={`preview-${targetDocument.id}-${after ? "after" : "before"}`}
+        aria-hidden="true"
+        onDragOver={(event) => {
+          event.preventDefault();
+          event.dataTransfer.dropEffect = "move";
+        }}
+        onDrop={(event) => handleDrop(event, targetDocument, after)}
+      >
+        <div className="pdf-block">
+          <span>{displayName(draggedDocument.filename)}</span>
+          <span className="drop-preview-label">Drop position</span>
+        </div>
+      </div>
+    );
   }
 
   async function handleDelete(document) {
@@ -286,68 +314,81 @@ export default function App() {
           <p className="empty-state">No files available.</p>
         ) : (
           <>
-            {authenticated && <p className="reorder-hint">Drag a file by its handle to change its order.</p>}
+            {authenticated && <p className="reorder-hint">Drag a file name to change its order.</p>}
             <section className="pdf-grid" aria-label="Available files">
-              {documents.map((document, index) => (
-                <article
-                  className={`pdf-entry${dropPosition?.id === document.id ? (dropPosition.after ? " drop-after" : " drop-before") : ""}`}
-                  key={document.id}
-                  onDragOver={(event) => handleDragOver(event, document)}
-                  onDrop={(event) => handleDrop(event, document)}
-                >
-                {editingId === document.id ? (
-                  <form className="rename-form" onSubmit={(event) => handleRename(event, document)}>
-                    <label className="sr-only" htmlFor={`rename-${document.id}`}>File name</label>
-                    <input
-                      ref={renameInput}
-                      id={`rename-${document.id}`}
-                      value={editName}
-                      onChange={(event) => setEditName(event.target.value)}
-                      maxLength={251}
-                      required
-                    />
-                    <button className="action-button action-primary" disabled={busy}>Save</button>
-                    <button className="action-button" type="button" onClick={() => setEditingId(null)}>Cancel</button>
-                  </form>
-                ) : (
-                  <>
-                    <a className="pdf-block" href={`/api/documents/${document.id}/download`}>
-                      {displayName(document.filename)}
-                    </a>
-                    {authenticated && (
-                      <div className="pdf-actions">
-                        <button
-                          className="action-button drag-handle"
-                          type="button"
-                          draggable={!busy && editingId === null}
-                          aria-label={`Drag ${displayName(document.filename)} to reorder`}
-                          title="Drag to reorder"
-                          disabled={busy || editingId !== null}
-                          onDragStart={(event) => handleDragStart(event, document)}
-                          onDragEnd={() => { setDraggedId(null); setDropPosition(null); }}
-                        >⠿</button>
-                        <button
-                          className="action-button"
-                          aria-label={`Move ${displayName(document.filename)} up`}
-                          title="Move up"
-                          onClick={() => moveDocument(index, -1)}
-                          disabled={busy || index === 0}
-                        >↑</button>
-                        <button
-                          className="action-button"
-                          aria-label={`Move ${displayName(document.filename)} down`}
-                          title="Move down"
-                          onClick={() => moveDocument(index, 1)}
-                          disabled={busy || index === documents.length - 1}
-                        >↓</button>
-                        <button className="action-button" onClick={() => beginRename(document)} disabled={busy}>Rename</button>
-                        <button className="action-button action-danger" onClick={() => handleDelete(document)} disabled={busy}>Delete</button>
-                      </div>
-                    )}
-                  </>
-                )}
-                </article>
-              ))}
+              {documents.map((document, index) => {
+                const isDropTarget = dropPosition?.id === document.id;
+                const previewBefore = isDropTarget && !dropPosition.after;
+                const previewAfter = isDropTarget && dropPosition.after;
+                return (
+                  <Fragment key={document.id}>
+                    {previewBefore && renderDropPreview(document, false)}
+                    <article
+                      className={`pdf-entry${draggedId === document.id ? " is-dragged" : ""}${isDropTarget ? (dropPosition.after ? " drop-after" : " drop-before") : ""}`}
+                      onDragOver={(event) => handleDragOver(event, document)}
+                      onDrop={(event) => handleDrop(event, document)}
+                    >
+                      {editingId === document.id ? (
+                        <form className="rename-form" onSubmit={(event) => handleRename(event, document)}>
+                          <label className="sr-only" htmlFor={`rename-${document.id}`}>File name</label>
+                          <input
+                            ref={renameInput}
+                            id={`rename-${document.id}`}
+                            value={editName}
+                            onChange={(event) => setEditName(event.target.value)}
+                            maxLength={251}
+                            required
+                          />
+                          <button className="action-button action-primary" disabled={busy}>Save</button>
+                          <button className="action-button" type="button" onClick={() => setEditingId(null)}>Cancel</button>
+                        </form>
+                      ) : (
+                        <>
+                          {authenticated ? (
+                            <button
+                              className="pdf-block pdf-drag-target"
+                              type="button"
+                              draggable={!busy && editingId === null}
+                              aria-label={`Drag ${displayName(document.filename)} to reorder`}
+                              title="Drag to reorder"
+                              disabled={busy || editingId !== null}
+                              onDragStart={(event) => handleDragStart(event, document)}
+                              onDragEnd={() => { setDraggedId(null); setDropPosition(null); }}
+                            >
+                              {displayName(document.filename)}
+                            </button>
+                          ) : (
+                            <a className="pdf-block" href={`/api/documents/${document.id}/download`}>
+                              {displayName(document.filename)}
+                            </a>
+                          )}
+                          {authenticated && (
+                            <div className="pdf-actions">
+                              <button
+                                className="action-button"
+                                aria-label={`Move ${displayName(document.filename)} up`}
+                                title="Move up"
+                                onClick={() => moveDocument(index, -1)}
+                                disabled={busy || index === 0}
+                              >↑</button>
+                              <button
+                                className="action-button"
+                                aria-label={`Move ${displayName(document.filename)} down`}
+                                title="Move down"
+                                onClick={() => moveDocument(index, 1)}
+                                disabled={busy || index === documents.length - 1}
+                              >↓</button>
+                              <button className="action-button" onClick={() => beginRename(document)} disabled={busy}>Rename</button>
+                              <button className="action-button action-danger" onClick={() => handleDelete(document)} disabled={busy}>Delete</button>
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </article>
+                    {previewAfter && renderDropPreview(document, true)}
+                  </Fragment>
+                );
+              })}
             </section>
           </>
         )}

@@ -101,6 +101,7 @@ h1 { margin: 0; font-size: 26px; line-height: 1.2; font-weight: 600; letter-spac
 .pdf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 235px), 1fr)); gap: 18px 10px; }
 .pdf-entry { min-width: 0; }
 .pdf-block {
+  width: 100%;
   min-height: 72px;
   padding: 14px;
   display: flex;
@@ -114,14 +115,25 @@ h1 { margin: 0; font-size: 26px; line-height: 1.2; font-weight: 600; letter-spac
   font-weight: 600;
   line-height: 1.45;
   overflow-wrap: anywhere;
+  text-align: left;
 }
 .pdf-block:hover { border-color: #6b7477; border-left-color: var(--ens-red); background: #fbfcfc; }
 .pdf-actions { display: flex; justify-content: flex-end; gap: 5px; padding-top: 5px; }
-.drag-handle { cursor: grab; font-size: 16px; }
-.drag-handle:active { cursor: grabbing; }
+.pdf-drag-target { cursor: grab; }
+.pdf-drag-target:active { cursor: grabbing; }
 .reorder-hint { margin: 0 0 10px; color: var(--muted); font-size: 11px; }
-.drop-before .pdf-block { border-top: 3px solid var(--ens-cyan); }
-.drop-after .pdf-block { border-bottom: 3px solid var(--ens-cyan); }
+.is-dragged .pdf-block { opacity: .35; }
+.drop-preview .pdf-block {
+  min-height: 72px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 5px;
+  border: 2px dashed var(--ens-cyan);
+  background: #e7f5f5;
+  color: #1d6669;
+}
+.drop-preview-label { font-size: 10px; font-weight: 400; }
 .rename-form { min-height: 72px; display: flex; align-items: center; gap: 5px; }
 .rename-form input { flex: 1; width: 100%; }
 .empty-state { margin: 0; padding: 20px 14px; border: 1px solid var(--line); border-left: 3px solid var(--ens-gold); background: var(--surface); color: var(--muted); font-size: 13px; }
