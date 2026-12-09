@@ -11,11 +11,12 @@ async function api(path, options = {}) {
 }
 
 function displayName(filename) {
-  return filename.replace(/\.pdf$/i, "");
+  return filename.replace(/\.[^.]+$/, "");
 }
 
 export default function App() {
   const [documents, setDocuments] = useState([]);
+  const [uploadTypes, setUploadTypes] = useState([]);
   const [authenticated, setAuthenticated] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -30,10 +31,11 @@ export default function App() {
   const renameInput = useRef(null);
 
   useEffect(() => {
-    Promise.all([api("/api/documents"), api("/api/auth/me")])
-      .then(([docs, auth]) => {
+    Promise.all([api("/api/documents"), api("/api/auth/me"), api("/api/upload-types")])
+      .then(([docs, auth, types]) => {
         setDocuments(docs);
         setAuthenticated(auth.authenticated);
+        setUploadTypes(types);
       })
       .catch((cause) => setError(cause.message))
       .finally(() => setLoading(false));
@@ -53,7 +55,6 @@ export default function App() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          username: form.get("username"),
           password: form.get("password"),
         }),
       });
@@ -96,7 +97,7 @@ export default function App() {
       const document = await api("/api/documents", { method: "POST", body });
       setDocuments((current) => [...current, document]);
       formElement.reset();
-      setMessage("PDF uploaded.");
+      setMessage("File uploaded.");
     } catch (cause) {
       setError(cause.message);
     } finally {
@@ -115,7 +116,7 @@ export default function App() {
     event.preventDefault();
     const trimmedName = editName.trim();
     if (!trimmedName) {
-      setError("Enter a PDF name.");
+      setError("Enter a file name.");
       return;
     }
     setBusy(true);
@@ -130,7 +131,7 @@ export default function App() {
         current.map((item) => item.id === renamed.id ? { ...item, filename: renamed.filename } : item),
       );
       setEditingId(null);
-      setMessage("PDF renamed.");
+      setMessage("File renamed.");
     } catch (cause) {
       setError(cause.message);
     } finally {
@@ -208,7 +209,7 @@ export default function App() {
     try {
       await api(`/api/documents/${document.id}`, { method: "DELETE" });
       setDocuments((current) => current.filter((item) => item.id !== document.id));
-      setMessage("PDF deleted.");
+      setMessage("File deleted.");
     } catch (cause) {
       setError(cause.message);
     } finally {
@@ -222,7 +223,7 @@ export default function App() {
         <div className="brand">
           <img className="brand-logo" src={ensicaenLogo} alt="ENSICAEN" />
           <span className="brand-divider" aria-hidden="true" />
-          <span className="brand-section">PDF LIBRARY</span>
+          <span className="brand-section">FILE LIBRARY</span>
         </div>
         {authenticated ? (
           <button className="text-button" onClick={handleLogout} disabled={busy}>Sign out</button>
@@ -231,7 +232,7 @@ export default function App() {
             className="text-button"
             onClick={() => { setShowLogin((visible) => !visible); setError(""); }}
           >
-            {showLogin ? "Close" : "Admin"}
+            {showLogin ? "Close" : "Admin access"}
           </button>
         )}
       </header>
@@ -240,7 +241,7 @@ export default function App() {
         <div className="page-heading">
           <div>
             <p className="eyebrow">COURSE MATERIALS</p>
-            <h1>PDF library</h1>
+            <h1>File library</h1>
           </div>
           {authenticated && <span className="admin-indicator">ADMIN MODE</span>}
         </div>
@@ -248,24 +249,26 @@ export default function App() {
         {showLogin && !authenticated && (
           <form className="login-panel" onSubmit={handleLogin}>
             <label>
-              <span>Username</span>
-              <input name="username" autoComplete="username" required />
-            </label>
-            <label>
-              <span>Password</span>
-              <input name="password" type="password" autoComplete="current-password" required />
+              <span>Admin password</span>
+              <input name="password" type="password" autoComplete="current-password" required autoFocus />
             </label>
             <button className="action-button action-primary" disabled={busy}>
-              {busy ? "Signing in…" : "Sign in"}
+              {busy ? "Checking…" : "Unlock admin"}
             </button>
           </form>
         )}
 
         {authenticated && (
           <form className="upload-panel" onSubmit={handleUpload}>
-            <input ref={fileInput} type="file" accept=".pdf,application/pdf" required aria-label="Choose a PDF" />
+            <input
+              ref={fileInput}
+              type="file"
+              accept={uploadTypes.flatMap((type) => type.extensions).join(",")}
+              required
+              aria-label="Choose a file"
+            />
             <button className="action-button action-primary" disabled={busy}>
-              {busy ? "Please wait…" : "Add PDF"}
+              {busy ? "Please wait…" : "Add file"}
             </button>
           </form>
         )}
@@ -278,13 +281,13 @@ export default function App() {
         )}
 
         {loading ? (
-          <p className="empty-state">Loading PDFs…</p>
+          <p className="empty-state">Loading files…</p>
         ) : documents.length === 0 ? (
-          <p className="empty-state">No PDFs available.</p>
+          <p className="empty-state">No files available.</p>
         ) : (
           <>
             {authenticated && <p className="reorder-hint">Drag a file by its handle to change its order.</p>}
-            <section className="pdf-grid" aria-label="Available PDF files">
+            <section className="pdf-grid" aria-label="Available files">
               {documents.map((document, index) => (
                 <article
                   className={`pdf-entry${dropPosition?.id === document.id ? (dropPosition.after ? " drop-after" : " drop-before") : ""}`}
@@ -294,7 +297,7 @@ export default function App() {
                 >
                 {editingId === document.id ? (
                   <form className="rename-form" onSubmit={(event) => handleRename(event, document)}>
-                    <label className="sr-only" htmlFor={`rename-${document.id}`}>PDF name</label>
+                    <label className="sr-only" htmlFor={`rename-${document.id}`}>File name</label>
                     <input
                       ref={renameInput}
                       id={`rename-${document.id}`}

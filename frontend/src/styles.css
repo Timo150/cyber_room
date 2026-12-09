@@ -54,6 +54,7 @@ h1 { margin: 0; font-size: 26px; line-height: 1.2; font-weight: 600; letter-spac
   border: 1px solid var(--line);
   background: var(--surface);
 }
+.login-panel { max-width: 520px; }
 .login-panel label { display: grid; flex: 1; gap: 5px; color: var(--muted); font-size: 11px; }
 .login-panel input, .rename-form input {
   height: 36px;

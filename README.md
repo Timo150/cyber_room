@@ -1,14 +1,16 @@
-# ENSICAEN PDF Library
+# ENSICAEN File Library
 
-ENSICAEN PDF Library is a small web application for publishing course PDFs. Anyone can view the library and download a PDF. An administrator can sign in to add, rename, reorder, and delete PDFs.
+ENSICAEN File Library is a small web application for publishing course materials. Anyone can view the library and download files. An administrator can unlock management tools with the configured password to add, rename, reorder, and delete files.
 
 ## Features
 
-- Public PDF list and PDF downloads
-- Administrator sign-in with an encrypted, browser-side session cookie
-- PDF upload with a 20 MiB size limit
-- Filename validation and PDF content-signature validation
-- PDF renaming without changing the `.pdf` extension
+- Public file list and downloads
+- Password-only administrator access with a signed, browser-side session cookie
+- Extensible upload-type registry with a 20 MiB size limit
+- Per-type filename and file-content validation
+- PDF parsing that rejects encrypted or active-content files
+- Randomized, non-executable storage filenames and attachment-only downloads
+- File renaming without changing its extension
 - Drag-and-drop or arrow-button reordering
 - Responsive interface for desktop and mobile screens
 - PostgreSQL storage and persistent Docker volumes
@@ -18,9 +20,9 @@ ENSICAEN PDF Library is a small web application for publishing course PDFs. Anyo
 | Component | Technology | Purpose |
 | --- | --- | --- |
 | Web interface | React, Vite, nginx | Shows the library and administrator controls |
-| API | Python, FastAPI | Handles authentication, PDFs, and document order |
-| Database | PostgreSQL | Stores PDF names and display order |
-| File storage | Docker volume | Stores uploaded PDF files |
+| API | Python, FastAPI | Handles authentication, uploads, downloads, and file order |
+| Database | PostgreSQL | Stores file names, types, and display order |
+| File storage | Docker volume | Stores uploaded files |
 
 Docker Compose starts all three services and publishes the app on port `8080`.
 
@@ -49,7 +51,6 @@ Open `.env` and replace every example password and secret. At minimum, set:
 
 | Variable | Required | Description |
 | --- | --- | --- |
-| `ADMIN_USERNAME` | Yes | Administrator sign-in name |
 | `ADMIN_PASSWORD` | Yes | Administrator sign-in password |
 | `SECRET_KEY` | Yes | Random long key used to sign admin sessions |
 | `COOKIE_SECURE` | Recommended | Set to `true` behind HTTPS; use `false` for local HTTP |
@@ -88,24 +89,26 @@ docker compose up --build  # Rebuild and start in the foreground
 ### Visitors
 
 1. Open the library.
-2. Select a PDF name.
-3. The browser downloads or opens the PDF.
+2. Select a file name.
+3. The browser downloads the file.
 
 ### Administrators
 
-1. Select **Admin**.
-2. Enter the configured username and password.
-3. Use **Add PDF**, **Rename**, **Delete**, the arrow buttons, or the drag handle.
+1. Select **Admin access**.
+2. Enter the configured password.
+3. Use **Add file**, **Rename**, **Delete**, the arrow buttons, or the drag handle.
 
 The admin session expires after 12 hours. Select **Sign out** to end it sooner.
 
 ### Upload rules
 
-- The file must contain a PDF header.
-- The filename must end in `.pdf`.
+- A file must use an enabled extension and pass that type's content validator. PDF is enabled by default.
+- The PDF validator parses the document and rejects encrypted PDFs and active actions.
 - The maximum file size is 20 MiB.
-- PDFs are displayed without the final `.pdf` suffix.
+- Files are displayed without their extension.
 - Renaming changes the display and download name only.
+
+To support another format, add an `UploadType` validator and register its key, label, extension(s), and media type in `UPLOAD_TYPES` in `backend/app/main.py`. The upload selector and download handling use this registry; the validator must check the actual file format and should never execute or render untrusted uploads on the server.
 
 ## Local development
 
@@ -124,7 +127,6 @@ Set the required environment variables and start the API:
 ```sh
 export DATABASE_URL='sqlite:///./paperstack.db'
 export UPLOAD_DIR='./uploads'
-export ADMIN_USERNAME='admin'
 export ADMIN_PASSWORD='change-me'
 export SECRET_KEY='a-long-local-development-secret'
 cd backend
@@ -171,12 +173,13 @@ The backend tests cover authentication, same-origin checks, uploads, downloads, 
 | `GET` | `/api/auth/me` | Public | Check whether the browser is signed in |
 | `POST` | `/api/auth/login` | Public | Sign in |
 | `POST` | `/api/auth/logout` | Public | Sign out |
-| `GET` | `/api/documents` | Public | List PDFs |
-| `GET` | `/api/documents/{id}/download` | Public | Download a PDF |
-| `POST` | `/api/documents` | Administrator | Upload a PDF |
-| `PATCH` | `/api/documents/{id}` | Administrator | Rename a PDF |
-| `PUT` | `/api/documents/order` | Administrator | Save the PDF order |
-| `DELETE` | `/api/documents/{id}` | Administrator | Delete a PDF |
+| `GET` | `/api/upload-types` | Public | List enabled upload types |
+| `GET` | `/api/documents` | Public | List files |
+| `GET` | `/api/documents/{id}/download` | Public | Download a file |
+| `POST` | `/api/documents` | Administrator | Upload a file |
+| `PATCH` | `/api/documents/{id}` | Administrator | Rename a file |
+| `PUT` | `/api/documents/order` | Administrator | Save file order |
+| `DELETE` | `/api/documents/{id}` | Administrator | Delete a file |
 
 State-changing API requests must come from the same origin. Interactive request details are available at `/docs` on a direct API instance.
 
@@ -185,7 +188,7 @@ State-changing API requests must come from the same origin. Interactive request 
 Docker Compose uses:
 
 - `postgres_data` for PostgreSQL database records
-- `pdf_uploads` for uploaded PDF files
+- `pdf_uploads` for uploaded files
 
 A database backup alone is not enough to restore the library; back up both volumes. One simple database dump method is:
 
@@ -195,7 +198,7 @@ docker compose exec -T db pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB" > paperstac
 
 The shell expands `$POSTGRES_USER` and `$POSTGRES_DB` from your local environment, not from `.env`. Export them first or use the values written in `.env`.
 
-To copy the complete PDF volume:
+To copy the complete uploads volume:
 
 ```sh
 docker run --rm -v cyber_room_pdf_uploads:/data -v "$PWD:/backup" alpine \
@@ -222,8 +225,9 @@ compose.yaml              Docker Compose services and volumes
 - Generate a random `SECRET_KEY`; never reuse the development or example key.
 - Deploy behind HTTPS and set `COOKIE_SECURE=true`.
 - Do not publish `.env` or database credentials.
-- The app has one environment-configured administrator account; it does not provide public registration or password reset.
-- Mutation requests are restricted to the same origin, and PDFs are limited in size.
+- The app has one environment-configured administrator password; it does not provide public registration or password reset.
+- Mutation requests are restricted to the same origin, and uploads are size-limited.
+- Files are stored using generated names with restrictive permissions and served as attachments with MIME sniffing disabled. Uploaded files are never executed by the API. Format validation is not a guarantee that a file is safe to open in every client; users should still handle downloaded files cautiously.
 
 ## Troubleshooting
 
